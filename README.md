@@ -1,7 +1,6 @@
 <div align="center">
 <h1>Honeypot-web-aumentada-com-LLM </h1>
 <p> Repositório do trabalho da disciplina de Redes de Computadores do curso de Engenharia de Computação da Universidade Federal do Espírito Santo. </p>
-<p> Trabalho realizado por <b>Ellyas Hiagamo</b> e <b>Clarice Curtinhas</b>. </p>
 </div>
 
 ## Sumário
@@ -32,51 +31,9 @@ O projeto consiste na integração de uma LLM local com um servidor de Honeypot 
 ### Requisitos
 * **Python 3+**
 * **Ollama** (ou servidor de inferência local equivalente) rodando o modelo Qwen2.5-7B acessível em http://127.0.0.1:4000/v1 (ou configurado via variável de ambiente).
-* **pip** (gerenciador de pacotes do Python)
-* **iproute2** (apenas para os testes com `tc netem`, em Linux)
-
-### Instalação das Dependências
-1. Clone o repositório e entre na pasta do projeto:
+* Dependências Python:
 ```bash
-git clone <url-do-repositorio>
-cd Honeypot-web-aumentada-com-LLM
-```
-
-2. (Recomendado) Crie e ative um ambiente virtual:
-```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Linux/macOS
-.venv\Scripts\activate           # Windows
-```
-
-3. Instale as dependências Python listadas em *requirements.txt*:
-```bash
-pip install -r requirements.txt
-```
-
-Ou, manualmente:
-```bash
-pip install psutil pandas requests matplotlib
-```
-
-| Pacote | Uso |
-|---|---|
-| psutil | Métricas de CPU/RAM no servidor |
-| pandas | Escrita dos logs em CSV e análises |
-| requests | Comunicação com a API da LLM e testes |
-| matplotlib | Geração dos gráficos (*analise.py*, *teste_hipotese.py*) |
-
-As demais bibliotecas usadas (socket, threading, concurrent.futures, json, argparse etc.) fazem parte da biblioteca padrão do Python.
-
-4. Instale o **Ollama** e baixe o modelo Qwen2.5-7B:
-```bash
-curl -fsSL https://ollama.com/install.sh | sh   # Linux (no Windows/macOS use o instalador do site ollama.com)
-ollama pull qwen2.5:7b
-```
-
-5. (Apenas para testes de rede, Linux) Instale o iproute2, caso não esteja presente:
-```bash
-sudo apt install iproute2
+pip install psutil pandas requests
 ```
 
 ### Instruções de Execução
@@ -104,29 +61,29 @@ python3 testes_honeypot.py 127.0.0.1 6789 --reps 3
 ip route get 1.1.1.1
 ```
 
-Exemplo de saída: 1.1.1.1 via 0.0.0.0 dev enp0s3 src 0.0.0.0 (interface nesse caso é enp0s3)
+Exemplo de saída: 1.1.1.1 via 0.0.0.0 dev eth0 src 0.0.0.0 (interface nesse caso é eth0)
 
-2. **Comandos para injeção de atraso e perda de pacotes:**
+2. **Comandos para injeção de perda de pacotes:**
 
-Delay fixo de 100ms:
+Colocar 5% de perda de pacote:
 ```bash
-sudo tc qdisc add dev enp0s3 root netem delay 100ms
+sudo tc qdisc add dev eth0 root netem loss 5%
 ```
 
-Delay de 100 variando de ±10ms, com correlação de 25% entre o delay anterior:
+Muda a porcentagem de perda de pacotes para 10%:
 ```bash
-sudo tc qdisc add dev eth0 root netem delay 100ms 10ms 25%
+sudo tc qdisc change dev eth0 root netem loss 10%
 ```
 
 Remover as regras de rede (restaurar padrão):
 ```bash
-sudo tc qdisc del dev enp0s3 root
+sudo tc qdisc del dev eth0 root
 ```
 
 ## Funcionalidades Implementadas
 * **Servidor HTTP TCP Multithread Dedicado:** Implementação sobre sockets nativos em Python, permitindo controle sobre o ciclo de vida da conexão, status HTTP e headers.
 
-* **Arquitetura de Roteamento Híbrida:**
+* **Duas arquiteturas de Roteamento:**
 
     * *Rotas Estáticas:* Atendimento de páginas simuladas do WordPress (/, /wp-login.php, /wp-config.php, /wp-cron.php, /wp-settings.php, etc.) com injeção automática dos conteúdos de CSS e JavaScript diretamente no documento entregue.
 
