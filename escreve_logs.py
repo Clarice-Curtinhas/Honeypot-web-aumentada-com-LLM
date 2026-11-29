@@ -6,6 +6,9 @@ import time
 
 import contexto
 
+#=============================================
+# Arquivo python com as funções responsáveis por escrever as informações dos logs de requisições e redes nos csv's correspondentes
+
 LOGS_DIR = "./logs" # Diretório onde os CSVs de log são gravados
 
 # Log de requisições: o que o atacante pediu e o que a LLM respondeu

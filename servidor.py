@@ -12,6 +12,8 @@ Servidor HTTP implementado "na mão" sobre sockets TCP. Ele simula um site
 Cada cliente é atendido em uma thread própria; as chamadas à LLM rodam em um
 pool de threads separado para não travar o atendimento dos demais clientes.
 """
+#=============================================
+# Arquivo python com as funções principais do servidor e de tratamento das informações do atacante
 
 from socket import *                                   # API de sockets (socket, AF_INET, SOCK_STREAM, ...)
 from threading import Thread, Lock, Semaphore, active_count
@@ -55,7 +57,6 @@ RESPOSTAS_ERRO_LEITURA = {
     "content_length_invalido": "400 Bad Request",
     "timeout_leitura":         "408 Request Timeout",
 }
-
 
 def ler_requisicao_completa(cliente, prazo_total: float = PRAZO_REQUISICAO_S) -> tuple[str, str]:
     """Lê cabeçalhos HTTP até \\r\\n\\r\\n e depois lê o corpo conforme Content-Length.
@@ -183,6 +184,10 @@ def montar_resposta(cliente, headers_str: str, body_str: str, qnt_threads: int):
             user_agent = linha.split(":", 1)[1].strip()
             break
 
+    if metodo == "GET":
+        cliente.classifica_ataque(metodo, caminho, user_agent, "")
+        ctx = contexto.obter_contexto(cliente.ip_cliente, cliente.tipo_ataque)
+
     # Rota 1: Página inicial (templates/index.html)
     if metodo == "GET" and caminho == "/":
         try:
@@ -228,14 +233,21 @@ def montar_resposta(cliente, headers_str: str, body_str: str, qnt_threads: int):
         prompt = dados.get("prompt", "")
         data_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+        cliente.classifica_ataque(metodo, caminho, user_agent, prompt)
+        ctx = contexto.obter_contexto(cliente.ip_cliente, cliente.tipo_ataque)
+
         # Envia a consulta ao pool de threads da LLM (no máx. MAX_LLM simultâneas)
         # e espera o resultado por até TIMEOUT_S segundos
         with conexoes_semaforo:
-            analise_llm = llm_executor.submit(resposta.processa_llm_thread, prompt)
+            contextualiza = contexto.prompt_contextualizado(ctx, prompt)
+
+            analise_llm = llm_executor.submit(resposta.processa_llm_thread, contextualiza)
             resposta_engodo, latencia_llm_ms, status_llm = analise_llm.result(timeout=resposta.TIMEOUT_S)
 
         print(f"\n[HONEYPOT SOCKET CAPTURA] {data_hora} | IP: {cliente.ip_cliente} | {status_llm} ({latencia_llm_ms} ms)")
         print(f"Prompt: {prompt}\nEngodo: {resposta_engodo[:150]}...\n")
+
+        ctx.registrar_interacao(prompt, resposta_engodo, 5)
 
 
         # Fallback: se a LLM falhou, manda o navegador para uma página wp-* estática aleatória
@@ -265,6 +277,7 @@ def montar_resposta(cliente, headers_str: str, body_str: str, qnt_threads: int):
         return resposta.formatar_resposta_http("200 OK", "application/json; charset=utf-8", payload_json)
 
     # Qualquer outra rota/método: 404
+    e_logs.escreve_csv_rede(cliente, headers_str, body_str, "", qnt_threads)
     return resposta.formatar_resposta_http("404 Not Found", "text/html; charset=utf-8", b"<h1>404 Not Found</h1>")
 
 def handle_client(cliente, lock_socket, lista_clients):
@@ -276,9 +289,10 @@ def handle_client(cliente, lock_socket, lista_clients):
         headers_str, body_str = ler_requisicao_completa(cliente, prazo_total=PRAZO_REQUISICAO_S)
 
         if cliente.status_conexao == "ok" and headers_str:                # vazio = cliente fechou sem enviar nada
-            resposta = montar_resposta(cliente, headers_str, body_str, active_count())
+            resp = montar_resposta(cliente, headers_str, body_str, active_count())
+
             cliente.conn.settimeout(10.0)
-            cliente.conn.sendall(resposta)                 # envia toda a resposta ao cliente
+            cliente.conn.sendall(resp)                 # envia toda a resposta ao cliente
 
         elif cliente.status_conexao in RESPOSTAS_ERRO_LEITURA:
             # [SEGURANÇA] Requisição rejeitada na leitura (cabeçalho/corpo grande demais,
@@ -286,9 +300,7 @@ def handle_client(cliente, lock_socket, lista_clients):
             # em vez de só derrubar a conexão, como faria um servidor web real.
             # Timeout curto no envio para que um cliente lento não prenda a thread aqui também.
             cliente.conn.settimeout(2.0)
-            cliente.conn.sendall(
-                headers_str, body_str = resposta.formatar_resposta_http(RESPOSTAS_ERRO_LEITURA[cliente.status_conexao], "text/plain", b"")
-            )
+            cliente.conn.sendall(resposta.formatar_resposta_http(RESPOSTAS_ERRO_LEITURA[cliente.status_conexao], "text/plain", b""))
 
     except TimeoutError:
         cliente.altera_status("timeout")
@@ -318,7 +330,6 @@ def start_server():
     """Cria o socket de escuta e aceita conexões, disparando uma thread por cliente."""
     serverSocket = socket(AF_INET, SOCK_STREAM)               # socket TCP/IPv4
     serverSocket.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)      # permite reutilizar a porta logo após reiniciar
-    serverSocket.setblocking(0)
     serverSocket.bind((HOST, PORTA))
     serverSocket.listen(128)                                  # fila de conexões pendentes
     serverSocket.settimeout(1.0)  # accept() acorda a cada 1s (permite interromper o loop com Ctrl+C)

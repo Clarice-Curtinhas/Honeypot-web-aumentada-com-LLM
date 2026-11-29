@@ -1,9 +1,9 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 
-rede_sem_perda = pd.read_csv("./LLM_Honeypot/logs/redes.csv")
-rede_taxa_perda_5 = pd.read_csv("./LLM_Honeypot/logs/redes_perda_5.csv")
-rede_taxa_perda_10 = pd.read_csv("./LLM_Honeypot/logs/redes_perda_10.csv")
+rede_sem_perda = pd.read_csv("./logs/redes.csv")
+rede_taxa_perda_5 = pd.read_csv("./logs/redes_perda_5.csv")
+rede_taxa_perda_10 = pd.read_csv("./logs/redes_perda_10.csv")
 
 rede = [rede_sem_perda, rede_taxa_perda_5, rede_taxa_perda_10]
 nome = ["Sem perda", "5% de perda", "10% de perda"]
