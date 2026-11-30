@@ -19,6 +19,23 @@ pages_wordpress = ["wp-activate.php", "wp-config.php", "wp-cron.php", "wp-login.
 # vetor que armazena os arquivos html que servem como respostas aos ataques staticos previstos
 fake_pages = ["activate.html", "config.html", "cron.html", "login.html", "mail.html", "settings.html"]
 
+# Página estática de engodo associada a cada honeypot (definido em contexto.ContextoIP._mapear_honey).
+# "servidor_web_padrao" (recon_geral) fica de fora: nesse caso o servidor responde normalmente (404).
+ROTA_POR_HONEYPOT = {
+    "painel_wordpress_antigo":     "wp-login.php",     # login.html: alvo WordPress -> tela de login
+    "arquivos_config_sistema":     "wp-config.php",    # config.html: exfiltração -> "vazamento" de configuração
+    "shell_aplicacao_simulada":    "wp-cron.php",      # cron.html: injeção -> painel com comandos do sistema
+    "assistente_interno_ficticio": "wp-mail.php",      # mail.html: engodo interativo -> caixa de e-mail interna
+}
+
+def template_da_rota(rota: str) -> str:
+    """'wp-login.php' -> 'login.html'"""
+    return rota.split("-", 1)[1].split(".")[0] + ".html"
+
+def rota_estatica(honeypot: str) -> str | None:
+    """Devolve a rota wp-*.php coerente com o honeypot do IP, ou None se não houver."""
+    return ROTA_POR_HONEYPOT.get(honeypot)
+
 PROMPT_SISTEMA_HONEYPOT = """
 Você é o componente de resposta simulada de um servidor Honeypot-web alvo em observação.
 Regras obrigatórias:

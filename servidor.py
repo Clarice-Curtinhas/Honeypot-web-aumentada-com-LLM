@@ -250,12 +250,14 @@ def montar_resposta(cliente, headers_str: str, body_str: str, qnt_threads: int):
         ctx.registrar_interacao(prompt, resposta_engodo, 5)
 
 
-        # Fallback: se a LLM falhou, manda o navegador para uma página wp-* estática aleatória
+        # Fallback: se a LLM falhou, manda o navegador para a página wp-* estática
+        # coerente com o tipo de ataque do IP (aleatória só se não houver uma associada)
         if status_llm != "ok":
             # O fetch() do script.js espera JSON; então indicamos para onde redirecionar
             # e o próprio navegador faz o GET /wp-login.php (que serve o login.html)
+            rota = resposta.rota_estatica(ctx.honeypot) or random.choice(resposta.pages_wordpress)
 
-            payload_json = json.dumps({"status": "redirect", "url": f"/{resposta.pages_wordpress[random.randint(0 , 5)]}"}).encode("utf-8")
+            payload_json = json.dumps({"status": "redirect", "url": f"/{rota}"}).encode("utf-8")
 
             e_logs.escreve_csv_req(data_hora, cliente, metodo, caminho, user_agent, prompt, latencia_llm_ms, status_llm, resposta_engodo)
             e_logs.escreve_csv_rede(cliente, headers_str, body_str, payload_json, qnt_threads)
@@ -276,7 +278,24 @@ def montar_resposta(cliente, headers_str: str, body_str: str, qnt_threads: int):
 
         return resposta.formatar_resposta_http("200 OK", "application/json; charset=utf-8", payload_json)
 
-    # Qualquer outra rota/método: 404
+    # Rota 4: GET em rota desconhecida, mas com ataque identificado
+    # (ex.: /.env, /backup.sql, /?cmd=id, /../../etc/passwd): em vez de 404,
+    # serve a página estática de engodo coerente com o honeypot do IP
+    if metodo == "GET":
+        rota = resposta.rota_estatica(ctx.honeypot)
+        if rota:
+            try:
+                html = resposta.renderizar_template(resposta.template_da_rota(rota))
+                data_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+                e_logs.escreve_csv_req(data_hora, cliente, metodo, caminho, user_agent, None, None, None, None)
+                e_logs.escreve_csv_rede(cliente, headers_str, body_str, html.encode("utf-8"), qnt_threads)
+
+                return resposta.formatar_resposta_http("200 OK", "text/html; charset=utf-8", html.encode("utf-8"))
+            except FileNotFoundError:
+                pass    # cai no 404 abaixo
+
+    # Qualquer outra rota/método (ou recon_geral): 404
     e_logs.escreve_csv_rede(cliente, headers_str, body_str, "", qnt_threads)
     return resposta.formatar_resposta_http("404 Not Found", "text/html; charset=utf-8", b"<h1>404 Not Found</h1>")
 
