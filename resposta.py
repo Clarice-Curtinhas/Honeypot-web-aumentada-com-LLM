@@ -10,7 +10,7 @@ import requests                                        # Cliente HTTP usado para
 # Variaveis da llm (podem ser sobrescritas por variáveis de ambiente)
 BASE_URL = os.getenv("LLM_BASE_URL", "http://127.0.0.1:4000/v1").rstrip("/") # URL base da API compatível com OpenAI
 CA_CERT = os.getenv("LLM_CA_CERT")              # Certificado da CA (opcional) para conexões HTTPS
-MODELO = os.getenv("LLM_MODEL", "qwen7b")       # Nome do modelo a ser usado
+MODELO = os.getenv("LLM_MODEL", "qwen2.5-7b")       # Nome do modelo a ser usado
 TIMEOUT_S = 10                                  # Tempo máximo (s) de espera pela resposta da LLM
 
 # vetor que armazena possiveis paginas alvo
